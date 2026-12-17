@@ -181,6 +181,19 @@ func (m *WebSocketNotifier) ServeHTTP(w http.ResponseWriter, r *http.Request, ne
 	if m.Headers != nil && m.Headers.Response != nil {
 		m.Headers.Response.ApplyTo(w.Header(), repl)
 	}
+	// gorilla/websocket requires http.Hijacker, which middleware wrappers
+	// (e.g. caddy>=2.11.5 IdleTimeoutWriter from write_idle_timeout) do not
+	// implement. Unwrap until the underlying writer is reached.
+	for {
+		if _, ok := w.(http.Hijacker); ok {
+			break
+		}
+		u, ok := w.(interface{ Unwrap() http.ResponseWriter })
+		if !ok {
+			break
+		}
+		w = u.Unwrap()
+	}
 
 	conn, err := m.upgrader.Upgrade(w, r, w.Header())
 	if err != nil {
